@@ -1,0 +1,461 @@
+// 1. IMPORTS go at the very top
+import React, { useState, useEffect, useRef } from 'react';
+
+export default function MyPage() {
+  // 2. THE FIRST SNIPPET (Logic/Hooks) goes here
+  const [visionLoading, setVisionLoading] = useState(false); 
+  const [visionPreview, setVisionPreview] = useState<string | null>(null); 
+  const fileRef = useRef<HTMLInputElement>(null); 
+  const [visionFile, setVisionFile] = useState(null); // Assuming you define this here
+
+  useEffect(() => { 
+    if (!visionFile) {   
+      setVisionPreview(null); 
+    }
+  }, [visionFile]);
+
+  // 3. THE SECOND SNIPPET (HTML/JSX) goes inside 'return'
+  return (
+    <main>
+      <nav>
+        {/* Your nav content */}
+      </nav>
+
+      <div className="mt-auto hidden p-4 text-[11px] leading-relaxed text-olai-muted md:block">
+        {/* Your footer/sidebar text */}
+        © 2024 Your Project
+      </div>
+    </main>
+  );
+}
+
+    Add <code className="text-olai-glow">OPENAI_API_KEY</code> in{" "}
+    <code className="text-zinc-400">.env.local</code> for live models.
+  <div className="mt-auto flex flex-col gap-3 p-4">
+    {session?.user?.email && (
+      <p
+page.tsx
++1
+-1
+16 unchanged lines
+  content:
+    "I am **OLAI**. Ask me anything—reasoning, writing, or **code**. Switch modes on the left for **images**, **video** (pipeline hook), or **vision** uploads.",
+    "I am **OLAI**. You are signed in. Ask me anything—reasoning, writing, or **code**. Use the sidebar for **images**, **video**, or **vision** uploads. Configure Anthropic, Google Gemini, or local Ollama in `.env.local` (see `.env.example`).",
+},
+368 unchanged lines
+Here is the full OLAI project source as it exists on disk right now (excluding node_modules and .next). I also fixed app/page.tsx: it was using visionPreview without defining it; it now includes the useEffect + state and the sidebar/sign-out copy matches the non-OpenAI setup.
+package.json
+tsconfig.json
+next.config.ts
+tailwind.config.ts
+postcss.config.mjs
+.eslintrc.json
+next-env.d.ts
+auth.ts
+middleware.ts
+prisma/schema.prisma
+prisma/migrations/migration_lock.toml
+prisma/migrations/20250421190000_init/migration.sql
+lib/prisma.ts
+lib/ai/system.ts
+lib/ai/provider.ts
+lib/ai/chat.ts (full file — 129 lines)
+chat.ts
+Lines 1-129
+lib/ai/vision.ts (full file)
+vision.ts
+Lines 1-107
+lib/ai/image.ts (full file)
+image.ts
+Lines 1-89
+types/next-auth.d.ts
+app/globals.css
+app/layout.tsx
+components/Providers.tsx
+components/MarkdownMessage.tsx
+app/api/auth/[...nextauth]/route.ts
+app/api/signup/route.ts
+app/api/chat/route.ts
+app/api/vision/route.ts
+app/api/image/route.ts
+app/api/video/route.ts
+app/login/page.tsx
+app/login/login-form.tsx
+app/signup/page.tsx
+app/page.tsx (main UI — 387 lines)
+page.tsx
+Lines 1-387
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { signOut, useSession } from "next-auth/react";
+import { MarkdownMessage } from "@/components/MarkdownMessage";
+type Mode = "chat" | "image" | "video" | "vision";
+type ChatMsg = { role: "user" | "assistant"; content: string };
+export default function Home() {
+  const { data: session } = useSession();
+  const [mode, setMode] = useState<Mode>("chat");
+  const [messages, setMessages] = useState<ChatMsg[]>([
+    {
+      role: "assistant",
+      content:
+        "I am **OLAI**. You are signed in. Ask me anything—reasoning, writing, or **code**. Use the sidebar for **images**, **video**, or **vision** uploads. Configure Anthropic, Google Gemini, or local Ollama in `.env.local` (see `.env.example`).",
+    },
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [imgPrompt, setImgPrompt] = useState(
+    "A futuristic command center with the word OLAI glowing on a holographic display, cinematic lighting"
+  );
+  const [imgUrl, setImgUrl] = useState<string | null>(null);
+  const [imgLoading, setImgLoading] = useState(false);
+  const [vidPrompt, setVidPrompt] = useState("Slow drone shot over neon coastline at dusk");
+  const [vidResult, setVidResult] = useState<string | null>(null);
+  const [vidLoading, setVidLoading] = useState(false);
+  const [visionFile, setVisionFile] = useState<File | null>(null);
+  const [visionQ, setVisionQ] = useState("What is in this image?");
+  const [visionReply, setVisionReply] = useState<string | null>(null);
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [visionPreview, setVisionPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!visionFile) {
+      setVisionPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(visionFile);
+    setVisionPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [visionFile]);
+  const sendChat = useCallback(async () => {
+    const text = input.trim();
+    if (!text || loading) return;
+    setInput("");
+    const next: ChatMsg[] = [...messages, { role: "user", content: text }];
+    setMessages(next);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: next.map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Chat failed");
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: data.reply || "(empty response)" },
+      ]);
+    } catch (e) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "**Error:** " + (e instanceof Error ? e.message : "Unknown"),
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }, [input, loading, messages]);
+  const generateImage = async () => {
+    setImgLoading(true);
+    setImgUrl(null);
+    try {
+      const res = await fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: imgPrompt }),
+      });
+      const data = await res.json();
+      if (data.url) setImgUrl(data.url);
+      else if (data.demo)
+        setImgUrl(
+          "https://placehold.co/1024x1024/0c0c12/818cf8/png?text=OLAI+Demo+Mode"
+        );
+      else throw new Error(data.error || "Image failed");
+    } catch (e) {
+      setImgUrl(null);
+      alert(e instanceof Error ? e.message : "Image error");
+    } finally {
+      setImgLoading(false);
+    }
+  };
+  const requestVideo = async () => {
+    setVidLoading(true);
+    setVidResult(null);
+    try {
+      const res = await fetch("/api/video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: vidPrompt }),
+      });
+      const data = await res.json();
+      setVidResult(JSON.stringify(data, null, 2));
+    } catch (e) {
+      setVidResult(e instanceof Error ? e.message : "Video error");
+    } finally {
+      setVidLoading(false);
+    }
+  };
+  const runVision = async () => {
+    if (!visionFile) {
+      alert("Choose an image first.");
+      return;
+    }
+    setVisionLoading(true);
+    setVisionReply(null);
+    try {
+      const fd = new FormData();
+      fd.set("image", visionFile);
+      fd.set("question", visionQ);
+      const res = await fetch("/api/vision", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Vision failed");
+      setVisionReply(data.reply || "");
+    } catch (e) {
+      setVisionReply("**Error:** " + (e instanceof Error ? e.message : "Unknown"));
+    } finally {
+      setVisionLoading(false);
+    }
+  };
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="flex w-full shrink-0 flex-col border-b border-olai-border bg-olai-surface md:w-64 md:border-b-0 md:border-r">
+        <div className="flex items-center gap-3 p-5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-bold text-white shadow-olai">
+            O
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">OLAI</h1>
+            <p className="text-xs text-olai-muted">Omnimodal Lab AI</p>
+          </div>
+        </div>
+        <nav className="flex flex-row gap-1 px-2 pb-3 md:flex-col md:px-3">
+          {(
+            [
+              ["chat", "Chat & code"],
+              ["image", "Images"],
+              ["video", "Video"],
+              ["vision", "Vision upload"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setMode(id)}
+              className={`rounded-lg px-3 py-2 text-left text-sm transition ${
+                mode === id
+                  ? "bg-olai-elevated text-white ring-1 ring-olai-border"
+                  : "text-olai-muted hover:bg-olai-elevated/60 hover:text-zinc-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="mt-auto flex flex-col gap-3 p-4">
+          {session?.user?.email && (
+            <p
+              className="hidden truncate text-[11px] text-olai-muted md:block"
+              title={session.user.email}
+            >
+              Signed in as <span className="text-zinc-300">{session.user.email}</span>
+            </p>
+          )}
+          <p className="hidden text-[11px] leading-relaxed text-olai-muted md:block">
+            Models: Anthropic, Google Gemini, or Ollama — see{" "}
+            <code className="text-zinc-400">.env.example</code>. Images: optional{" "}
+            <code className="text-olai-glow">REPLICATE_API_TOKEN</code>.
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="rounded-lg border border-olai-border px-3 py-2 text-left text-xs text-olai-muted hover:bg-olai-elevated hover:text-zinc-200"
+          >
+            Sign out
+          </button>
+        </div>
+      </aside>
+      <main className="flex min-h-0 flex-1 flex-col">
+        {mode === "chat" && (
+          <>
+            <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-8">
+              {messages.map((m, i) => (
+                <div
+                  key={i}
+                  className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[min(100%,48rem)] rounded-2xl border px-4 py-3 ${
+                      m.role === "user"
+                        ? "border-indigo-500/30 bg-indigo-500/10"
+                        : "border-olai-border bg-olai-elevated/80"
+                    }`}
+                  >
+                    {m.role === "assistant" ? (
+                      <MarkdownMessage content={m.content} />
+                    ) : (
+                      <p className="whitespace-pre-wrap text-sm">{m.content}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {loading && (
+                <p className="text-sm text-olai-muted">OLAI is thinking…</p>
+              )}
+            </div>
+            <div className="border-t border-olai-border bg-olai-surface/80 p-4 backdrop-blur md:p-6">
+              <div className="mx-auto flex max-w-3xl flex-col gap-2">
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendChat();
+                    }
+                  }}
+                  rows={3}
+                  placeholder="Message OLAI… (Shift+Enter for newline)"
+                  className="w-full resize-none rounded-xl border border-olai-border bg-olai-void px-4 py-3 text-sm outline-none ring-olai-accent/40 placeholder:text-olai-muted focus:border-olai-accent focus:ring-2"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void sendChat()}
+                    disabled={loading || !input.trim()}
+                    className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-medium text-white shadow-olai transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Send
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+        {mode === "image" && (
+          <div className="flex flex-1 flex-col gap-6 p-4 md:p-8">
+            <div>
+              <h2 className="text-xl font-semibold">Image generation</h2>
+              <p className="mt-1 text-sm text-olai-muted">
+                Uses Replicate Flux Schnell when <code className="text-olai-glow">REPLICATE_API_TOKEN</code> is set;
+                otherwise a placeholder (no OpenAI).
+              </p>
+            </div>
+            <textarea
+              value={imgPrompt}
+              onChange={(e) => setImgPrompt(e.target.value)}
+              rows={4}
+              className="w-full max-w-3xl rounded-xl border border-olai-border bg-olai-void px-4 py-3 text-sm outline-none focus:border-olai-accent focus:ring-2 focus:ring-olai-accent/30"
+            />
+            <button
+              type="button"
+              onClick={() => void generateImage()}
+              disabled={imgLoading}
+              className="w-fit rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {imgLoading ? "Generating…" : "Generate"}
+            </button>
+            {imgUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={imgUrl}
+                alt="Generated"
+                className="max-h-[min(70vh,720px)] w-full max-w-3xl rounded-xl border border-olai-border object-contain"
+              />
+            )}
+          </div>
+        )}
+        {mode === "video" && (
+          <div className="flex flex-1 flex-col gap-6 p-4 md:p-8">
+            <div>
+              <h2 className="text-xl font-semibold">Video</h2>
+              <p className="mt-1 text-sm text-olai-muted">
+                Starter returns pipeline metadata. Point this route at Runway, Luma, Replicate, or Veo when you have access.
+              </p>
+            </div>
+            <textarea
+              value={vidPrompt}
+              onChange={(e) => setVidPrompt(e.target.value)}
+              rows={3}
+              className="w-full max-w-3xl rounded-xl border border-olai-border bg-olai-void px-4 py-3 text-sm outline-none focus:border-olai-accent focus:ring-2 focus:ring-olai-accent/30"
+            />
+            <button
+              type="button"
+              onClick={() => void requestVideo()}
+              disabled={vidLoading}
+              className="w-fit rounded-xl border border-olai-border bg-olai-elevated px-5 py-2.5 text-sm font-medium hover:bg-olai-elevated/80 disabled:opacity-40"
+            >
+              {vidLoading ? "Calling API…" : "Request video job"}
+            </button>
+            {vidResult && (
+              <pre className="max-h-96 max-w-3xl overflow-auto rounded-xl border border-olai-border bg-olai-void p-4 text-xs font-mono text-zinc-300">
+                {vidResult}
+              </pre>
+            )}
+          </div>
+        )}
+        {mode === "vision" && (
+          <div className="flex flex-1 flex-col gap-6 p-4 md:p-8">
+            <div>
+              <h2 className="text-xl font-semibold">Vision</h2>
+              <p className="mt-1 text-sm text-olai-muted">
+                Upload PNG, JPG, GIF, or WebP. Vision uses the same provider as chat (Anthropic Claude, Google
+                Gemini, or Ollama with a vision model such as{" "}
+                <code className="text-olai-glow">llava</code>).
+              </p>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => setVisionFile(e.target.files?.[0] ?? null)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="rounded-xl border border-olai-border bg-olai-elevated px-4 py-2 text-sm hover:bg-olai-elevated/80"
+              >
+                Choose image
+              </button>
+              {visionFile && (
+                <span className="self-center text-sm text-olai-muted">
+                  {visionFile.name}
+                </span>
+              )}
+            </div>
+            {visionPreview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={visionPreview}
+                alt="Preview"
+                className="max-h-48 max-w-md rounded-lg border border-olai-border object-contain"
+              />
+            )}
+            <textarea
+              value={visionQ}
+              onChange={(e) => setVisionQ(e.target.value)}
+              rows={2}
+              className="w-full max-w-3xl rounded-xl border border-olai-border bg-olai-void px-4 py-3 text-sm outline-none focus:border-olai-accent focus:ring-2 focus:ring-olai-accent/30"
+            />
+            <button
+              type="button"
+              onClick={() => void runVision()}
+              disabled={visionLoading || !visionFile}
+              className="w-fit rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {visionLoading ? "Analyzing…" : "Analyze"}
+            </button>
+            {visionReply && <MarkdownMessage content={visionReply} className="max-w-3xl" />}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+.env.example
+.gitignore
